@@ -4,7 +4,7 @@ import '../providers/auth_provider.dart';
 import 'login_screen.dart';
 import 'signup_screen.dart';
 import 'supabase_auth_screen.dart';
-import '../../vault/ui/vault_list_screen.dart';
+import '../../home/ui/home_shell_screen.dart';
 import '../../../core/updater/update_service.dart';
 import '../../../core/updater/update_dialog.dart';
 import '../../../core/config/storage_mode.dart';
@@ -30,10 +30,15 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   }
 
   Future<void> _checkForUpdates() async {
+    final modeConfig = ref.read(storageModeProvider);
+    if (modeConfig == null || modeConfig.isLocal) {
+      return;
+    }
+
     final updateService = UpdateService();
-    final release = await updateService.checkForUpdates();
-    if (release != null && mounted) {
-      UpdateDialog.show(context, release);
+    final result = await updateService.checkForUpdateStatus();
+    if (result.isUpdateAvailable && result.release != null && mounted) {
+      UpdateDialog.show(context, result.release!);
     }
   }
 
@@ -61,7 +66,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       return Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (_) => ref.read(autoLockProvider.notifier).userActivityDetected(),
-        child: const VaultListScreen(),
+        child: const HomeShellScreen(),
       );
     }
 

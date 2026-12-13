@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -69,12 +70,57 @@ class GitHubAsset {
   }
 }
 
+enum UpdateCheckStatus {
+  updateAvailable,
+  upToDate,
+  failed,
+}
+
+class UpdateCheckResult {
+  final UpdateCheckStatus status;
+  final GitHubRelease? release;
+  final String? errorMessage;
+
+  const UpdateCheckResult._({
+    required this.status,
+    this.release,
+    this.errorMessage,
+  });
+
+  const UpdateCheckResult.updateAvailable(GitHubRelease release)
+      : this._(status: UpdateCheckStatus.updateAvailable, release: release);
+
+  const UpdateCheckResult.upToDate()
+      : this._(status: UpdateCheckStatus.upToDate);
+
+  const UpdateCheckResult.failed([String? errorMessage])
+      : this._(status: UpdateCheckStatus.failed, errorMessage: errorMessage);
+
+  bool get isUpdateAvailable => status == UpdateCheckStatus.updateAvailable;
+  bool get isUpToDate => status == UpdateCheckStatus.upToDate;
+  bool get isFailed => status == UpdateCheckStatus.failed;
+}
+
+typedef VersionInfoLoader = Future<({String version, String buildNumber})> Function();
+
 class UpdateService {
   final String repoOwner = 'mgarg123';
   final String repoName = '1pass';
-  final Dio _dio = Dio();
+  final Dio _dio;
+  final VersionInfoLoader _currentVersionLoader;
 
-  Future<GitHubRelease?> checkForUpdates() async {
+  UpdateService({
+    Dio? dio,
+    VersionInfoLoader? currentVersionLoader,
+  })  : _dio = dio ?? Dio(),
+        _currentVersionLoader = currentVersionLoader ?? _defaultVersionLoader;
+
+  static Future<({String version, String buildNumber})> _defaultVersionLoader() async {
+    final packageInfo = await PackageInfo.fromPlatform();
+    return (version: packageInfo.version, buildNumber: packageInfo.buildNumber);
+  }
+
+  Future<UpdateCheckResult> checkForUpdateStatus() async {
     try {
       final response = await _dio.get(
         'https://api.github.com/repos/$repoOwner/$repoName/releases/latest',
@@ -83,40 +129,72 @@ class UpdateService {
         ),
       );
 
-      if (response.statusCode == 200) {
-        final release = GitHubRelease.fromJson(response.data);
+      if (response.statusCode == 200 && response.data is Map) {
+        final release = GitHubRelease.fromJson(Map<String, dynamic>.from(response.data as Map));
         final isNewer = await _isNewerVersion(release.versionString);
         if (isNewer) {
-          return release;
+          return UpdateCheckResult.updateAvailable(release);
         }
+        return const UpdateCheckResult.upToDate();
       }
+
+      return UpdateCheckResult.failed('Unexpected status code: ${response.statusCode}');
     } catch (e) {
       debugPrint('Failed to check for updates: $e');
+      return UpdateCheckResult.failed(e.toString());
     }
-    return null;
+  }
+
+  Future<GitHubRelease?> checkForUpdates() async {
+    final result = await checkForUpdateStatus();
+    return result.release;
   }
 
   Future<bool> _isNewerVersion(String releaseVersion) async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    // Use version without build number for comparison, or both.
-    // Assuming format is X.Y.Z or X.Y.Z+B
-    final currentParts = packageInfo.version.split('+')[0].split('.');
-    final releaseParts = releaseVersion.split('+')[0].split('.');
+    final currentInfo = await _currentVersionLoader();
+    return compareIsNewerVersion(
+      currentInfo.version,
+      currentInfo.buildNumber,
+      releaseVersion,
+    );
+  }
 
-    for (var i = 0; i < currentParts.length && i < releaseParts.length; i++) {
-      final current = int.tryParse(currentParts[i]) ?? 0;
-      final release = int.tryParse(releaseParts[i]) ?? 0;
+  static bool compareIsNewerVersion(
+    String currentVersion,
+    String currentBuildNumber,
+    String releaseVersion,
+  ) {
+    String stripPrefix(String v) {
+      final trimmed = v.trim();
+      if (trimmed.startsWith('v') || trimmed.startsWith('V')) {
+        return trimmed.substring(1);
+      }
+      return trimmed;
+    }
+
+    final cleanCurrent = stripPrefix(currentVersion);
+    final cleanRelease = stripPrefix(releaseVersion);
+
+    final currentSplit = cleanCurrent.split('+');
+    final releaseSplit = cleanRelease.split('+');
+
+    final currentParts = currentSplit[0].split('-')[0].split('.');
+    final releaseParts = releaseSplit[0].split('-')[0].split('.');
+    final maxLen = math.max(currentParts.length, releaseParts.length);
+
+    for (var i = 0; i < maxLen; i++) {
+      final current = i < currentParts.length ? (int.tryParse(currentParts[i]) ?? 0) : 0;
+      final release = i < releaseParts.length ? (int.tryParse(releaseParts[i]) ?? 0) : 0;
       if (release > current) return true;
       if (release < current) return false;
     }
-    
-    // Check build number if versions are same
-    final currentBuild = packageInfo.buildNumber.isNotEmpty ? int.tryParse(packageInfo.buildNumber) ?? 0 : 0;
-    var releaseBuild = 0;
-    if (releaseVersion.contains('+')) {
-       releaseBuild = int.tryParse(releaseVersion.split('+')[1]) ?? 0;
-    }
-    
+
+    final currentBuildStr = currentBuildNumber.isNotEmpty
+        ? currentBuildNumber
+        : (currentSplit.length > 1 ? currentSplit[1] : '');
+    final currentBuild = currentBuildStr.isNotEmpty ? (int.tryParse(currentBuildStr) ?? 0) : 0;
+    final releaseBuild = releaseSplit.length > 1 ? (int.tryParse(releaseSplit[1]) ?? 0) : 0;
+
     return releaseBuild > currentBuild;
   }
 

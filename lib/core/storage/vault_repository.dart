@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import '../../features/vault/models/vault_entry.dart';
-import '../../features/vault/models/entry_type.dart';
 import '../crypto/crypto_models.dart';
 import '../crypto/crypto_service.dart';
 import 'hive_setup.dart';
@@ -44,91 +43,79 @@ class HiveVaultRepository implements VaultRepository {
 
   HiveVaultRepository(this._cryptoService);
 
-  EntryType _parseEntryType(String? typeStr) {
-    if (typeStr == null) return EntryType.login;
-    return EntryType.values.firstWhere(
-      (e) => e.name == typeStr,
-      orElse: () => EntryType.login,
-    );
-  }
-
   @override
   Future<List<VaultEntry>> getAllEntries(EncryptionKey key) async {
     final box = HiveSetup.vaultBox;
     final entries = <VaultEntry>[];
+    bool migratedAny = false;
 
-    for (final keyInBox in box.keys) {
+    for (final keyInBox in box.keys.toList()) {
       final data = box.get(keyInBox) as Map;
-      
+
       final encryptedDataStr = data['encryptedData'] as String;
       final blob = EncryptedBlob.fromStorageString(encryptedDataStr);
-      
-      final decryptedBytes = await _cryptoService.decrypt(blob, key);
-      final decryptedJson = jsonDecode(utf8.decode(decryptedBytes)) as Map<String, dynamic>;
 
-      entries.add(VaultEntry(
-        id: data['id'] as String,
-        type: _parseEntryType(decryptedJson['type'] as String?),
-        title: (decryptedJson['title'] as String?) ?? (data['title'] as String),
-        username: decryptedJson['username'] as String,
-        password: decryptedJson['password'] as String,
-        url: decryptedJson['url'] as String?,
-        notes: decryptedJson['notes'] as String?,
-        totpSecret: decryptedJson['totpSecret'] as String?,
-        cardNumber: decryptedJson['cardNumber'] as String?,
-        cardholderName: decryptedJson['cardholderName'] as String?,
-        expiryDate: decryptedJson['expiryDate'] as String?,
-        cvv: decryptedJson['cvv'] as String?,
-        pin: decryptedJson['pin'] as String?,
-        bankName: decryptedJson['bankName'] as String?,
-        passkeyRelyingPartyId: decryptedJson['passkeyRelyingPartyId'] as String?,
-        passkeyUserHandle: decryptedJson['passkeyUserHandle'] as String?,
-        passkeyPublicKey: decryptedJson['passkeyPublicKey'] as String?,
-        passkeyPrivateKey: decryptedJson['passkeyPrivateKey'] as String?,
-        wifiSsid: decryptedJson['wifiSsid'] as String?,
-        wifiPassword: decryptedJson['wifiPassword'] as String?,
-        wifiSecurityType: decryptedJson['wifiSecurityType'] as String?,
-        wifiIsHidden: decryptedJson['wifiIsHidden'] as bool?,
-        identityTitle: decryptedJson['identityTitle'] as String?,
-        identityFirstName: decryptedJson['identityFirstName'] as String?,
-        identityMiddleName: decryptedJson['identityMiddleName'] as String?,
-        identityLastName: decryptedJson['identityLastName'] as String?,
-        identityGender: decryptedJson['identityGender'] as String?,
-        identityBirthDate: decryptedJson['identityBirthDate'] as String?,
-        identityEmail: decryptedJson['identityEmail'] as String?,
-        identityPhone: decryptedJson['identityPhone'] as String?,
-        identityAddress1: decryptedJson['identityAddress1'] as String?,
-        identityAddress2: decryptedJson['identityAddress2'] as String?,
-        identityCity: decryptedJson['identityCity'] as String?,
-        identityState: decryptedJson['identityState'] as String?,
-        identityPostalCode: decryptedJson['identityPostalCode'] as String?,
-        identityCountry: decryptedJson['identityCountry'] as String?,
-        identityPassportNumber: decryptedJson['identityPassportNumber'] as String?,
-        identityNationalId: decryptedJson['identityNationalId'] as String?,
-        identityLicenseNumber: decryptedJson['identityLicenseNumber'] as String?,
-        identityCompany: decryptedJson['identityCompany'] as String?,
-        identityOccupation: decryptedJson['identityOccupation'] as String?,
-        tags: decryptedJson['tags'] != null 
-            ? List<String>.from(decryptedJson['tags']) 
-            : List<String>.from(data['tags'] ?? []),
-        ignoredWarnings: decryptedJson['ignoredWarnings'] != null
-            ? List<String>.from(decryptedJson['ignoredWarnings'])
-            : [],
-        passwordHistory: decryptedJson['passwordHistory'] != null
-            ? (decryptedJson['passwordHistory'] as List)
-                .map((e) => PasswordHistoryItem.fromJson(Map<String, dynamic>.from(e)))
-                .toList()
-            : [],
-        customFields: decryptedJson['customFields'] != null
-            ? (decryptedJson['customFields'] as List)
-                .map((e) => CustomField.fromJson(Map<String, dynamic>.from(e)))
-                .toList()
-            : [],
-        createdAt: DateTime.parse(data['createdAt'] as String),
-        updatedAt: DateTime.parse(data['updatedAt'] as String),
-        isDeleted: data['isDeleted'] == true,
-        isFavorite: (decryptedJson['isFavorite'] as bool?) ?? (data['isFavorite'] as bool?) ?? false,
-      ));
+      final decryptedBytes = await _cryptoService.decrypt(blob, key);
+      final VaultEntry entry;
+      final bool needsReEncrypt;
+      try {
+        final decryptedJson = jsonDecode(utf8.decode(decryptedBytes)) as Map<String, dynamic>;
+
+        needsReEncrypt = decryptedJson['title'] == null ||
+            decryptedJson['tags'] == null ||
+            decryptedJson['type'] == null ||
+            decryptedJson['isFavorite'] == null;
+
+        entry = VaultEntry.fromDecryptedJson(
+          decryptedJson,
+          id: data['id'] as String,
+          createdAt: DateTime.parse(data['createdAt'] as String),
+          updatedAt: DateTime.parse(data['updatedAt'] as String),
+          isDeleted: data['isDeleted'] == true,
+          fallbackTitle: data['title'] as String?,
+          fallbackTags: List<String>.from(data['tags'] ?? const []),
+          fallbackIsFavorite: (data['isFavorite'] as bool?) ?? false,
+        );
+      } finally {
+        for (int i = 0; i < decryptedBytes.length; i++) {
+          decryptedBytes[i] = 0;
+        }
+      }
+
+      final hasPlaintextMeta = data.containsKey('title') ||
+          data.containsKey('tags') ||
+          data.containsKey('type') ||
+          data.containsKey('isFavorite');
+
+      if (hasPlaintextMeta || needsReEncrypt) {
+        String updatedEncryptedDataStr = encryptedDataStr;
+        if (needsReEncrypt) {
+          final payloadBytes = Uint8List.fromList(utf8.encode(entry.sensitivePayload));
+          try {
+            final reEncryptedBlob = await _cryptoService.encrypt(payloadBytes, key);
+            updatedEncryptedDataStr = reEncryptedBlob.toStorageString();
+          } finally {
+            for (int i = 0; i < payloadBytes.length; i++) {
+              payloadBytes[i] = 0;
+            }
+          }
+        }
+
+        await box.put(keyInBox, {
+          'id': data['id'],
+          'createdAt': data['createdAt'],
+          'updatedAt': data['updatedAt'],
+          'isDeleted': data['isDeleted'] == true,
+          'encryptedData': updatedEncryptedDataStr,
+        });
+        migratedAny = true;
+      }
+
+      entries.add(entry);
+    }
+
+    if (migratedAny) {
+      await AutofillCacheService.writeCache();
     }
 
     return entries;
@@ -140,18 +127,20 @@ class HiveVaultRepository implements VaultRepository {
     
     final payloadString = entry.sensitivePayload;
     final payloadBytes = Uint8List.fromList(utf8.encode(payloadString));
-    
-    final blob = await _cryptoService.encrypt(payloadBytes, key);
+    final EncryptedBlob blob;
+    try {
+      blob = await _cryptoService.encrypt(payloadBytes, key);
+    } finally {
+      for (int i = 0; i < payloadBytes.length; i++) {
+        payloadBytes[i] = 0;
+      }
+    }
 
     final data = {
       'id': entry.id,
-      'type': entry.type.name,
-      'title': entry.title,
-      'tags': entry.tags,
       'createdAt': entry.createdAt.toIso8601String(),
       'updatedAt': entry.updatedAt.toIso8601String(),
       'isDeleted': entry.isDeleted,
-      'isFavorite': entry.isFavorite,
       'encryptedData': blob.toStorageString(),
     };
 

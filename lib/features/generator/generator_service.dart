@@ -2,31 +2,74 @@ import 'dart:math' as math;
 import 'wordlist.dart';
 
 class GeneratorService {
+  static const String _uppercaseChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  static const String _lowercaseChars = 'abcdefghijklmnopqrstuvwxyz';
+  static const String _numberChars = '0123456789';
+  static const String _symbolChars = '!@#\$&*~_+-=?';
+  static const Set<String> _ambiguousChars = {'0', 'O', '1', 'l', 'I'};
+
+  static String _filterAmbiguous(String source, bool excludeAmbiguous) {
+    if (!excludeAmbiguous) return source;
+    final buffer = StringBuffer();
+    for (int i = 0; i < source.length; i++) {
+      final ch = source[i];
+      if (!_ambiguousChars.contains(ch)) {
+        buffer.write(ch);
+      }
+    }
+    return buffer.toString();
+  }
+
   static String generate({
     int length = 16,
     bool uppercase = true,
     bool lowercase = true,
     bool numbers = true,
     bool symbols = true,
+    bool excludeAmbiguous = false,
   }) {
-    final chars = StringBuffer();
-    if (uppercase) chars.write('ABCDEFGHIJKLMNOPQRSTUVWXYZ');
-    if (lowercase) chars.write('abcdefghijklmnopqrstuvwxyz');
-    if (numbers) chars.write('0123456789');
-    if (symbols) chars.write('!@#\$&*~_+-=?');
+    if (length <= 0) return '';
 
-    if (chars.isEmpty) return '';
+    final pools = <String>[];
+    if (uppercase) pools.add(_filterAmbiguous(_uppercaseChars, excludeAmbiguous));
+    if (lowercase) pools.add(_filterAmbiguous(_lowercaseChars, excludeAmbiguous));
+    if (numbers) pools.add(_filterAmbiguous(_numberChars, excludeAmbiguous));
+    if (symbols) pools.add(_symbolChars);
 
-    final charSet = chars.toString();
-    
-    final result = StringBuffer();
-    for (int i = 0; i < length; i++) {
-      // Use unbiased selection for characters as well for consistency
-      final randomIndex = _getUnbiasedRandomInt(charSet.length);
-      result.write(charSet[randomIndex]);
+    pools.removeWhere((p) => p.isEmpty);
+    if (pools.isEmpty) return '';
+
+    final charSet = pools.join();
+    final chars = <String>[];
+
+    // Guarantee at least one character from each enabled class when length permits.
+    if (length < pools.length) {
+      final poolIndices = List<int>.generate(pools.length, (i) => i);
+      _shuffleList(poolIndices);
+      for (int i = 0; i < length; i++) {
+        final pool = pools[poolIndices[i]];
+        chars.add(pool[_getUnbiasedRandomInt(pool.length)]);
+      }
+    } else {
+      for (final pool in pools) {
+        chars.add(pool[_getUnbiasedRandomInt(pool.length)]);
+      }
+      for (int i = chars.length; i < length; i++) {
+        chars.add(charSet[_getUnbiasedRandomInt(charSet.length)]);
+      }
     }
-    
-    return result.toString();
+
+    _shuffleList(chars);
+    return chars.join();
+  }
+
+  static void _shuffleList<T>(List<T> items) {
+    for (int i = items.length - 1; i > 0; i--) {
+      final j = _getUnbiasedRandomInt(i + 1);
+      final tmp = items[i];
+      items[i] = items[j];
+      items[j] = tmp;
+    }
   }
 
   static String generatePassphrase({

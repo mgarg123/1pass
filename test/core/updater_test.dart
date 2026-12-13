@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_pass/core/updater/update_service.dart';
 
@@ -45,6 +46,81 @@ void main() {
       expect(asset.name, 'OnePass-Android-v1.2.0.apk');
       expect(asset.browserDownloadUrl, 'https://download.example.com/app.apk');
       expect(asset.size, 45678901);
+    });
+
+    test('compareIsNewerVersion handles differing segment counts and builds', () {
+      expect(UpdateService.compareIsNewerVersion('1.2', '', '1.2.1'), isTrue);
+      expect(UpdateService.compareIsNewerVersion('1.2.1', '', '1.2'), isFalse);
+      expect(UpdateService.compareIsNewerVersion('1.2', '', '1.2.0'), isFalse);
+      expect(UpdateService.compareIsNewerVersion('1.2.0', '', '1.2.0.1'), isTrue);
+      expect(UpdateService.compareIsNewerVersion('1.9.9', '', 'v1.10'), isTrue);
+      expect(UpdateService.compareIsNewerVersion('1.2.0', '18', 'v1.2.0+19'), isTrue);
+      expect(UpdateService.compareIsNewerVersion('1.2.0', '18', 'v1.2.0+18'), isFalse);
+    });
+
+    test('checkForUpdateStatus distinguishes updateAvailable, upToDate, and failed', () async {
+      final newerDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'tag_name': 'v1.3.0+25',
+                    'name': '1Pass v1.3.0',
+                    'body': 'Notes',
+                    'html_url': 'https://example.com',
+                    'assets': <Map<String, dynamic>>[],
+                  },
+                ),
+              );
+            },
+          ),
+        );
+
+      final newerService = UpdateService(
+        dio: newerDio,
+        currentVersionLoader: () async => (version: '1.2.2', buildNumber: '20'),
+      );
+      final newerResult = await newerService.checkForUpdateStatus();
+      expect(newerResult.status, UpdateCheckStatus.updateAvailable);
+      expect(newerResult.isUpdateAvailable, isTrue);
+      expect(newerResult.release?.cleanVersion, '1.3.0');
+
+      final sameService = UpdateService(
+        dio: newerDio,
+        currentVersionLoader: () async => (version: '1.3.0', buildNumber: '25'),
+      );
+      final upToDateResult = await sameService.checkForUpdateStatus();
+      expect(upToDateResult.status, UpdateCheckStatus.upToDate);
+      expect(upToDateResult.isUpToDate, isTrue);
+      expect(upToDateResult.release, isNull);
+
+      final errorDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.connectionError,
+                  message: 'No internet',
+                ),
+              );
+            },
+          ),
+        );
+
+      final failedService = UpdateService(
+        dio: errorDio,
+        currentVersionLoader: () async => (version: '1.2.2', buildNumber: '20'),
+      );
+      final failedResult = await failedService.checkForUpdateStatus();
+      expect(failedResult.status, UpdateCheckStatus.failed);
+      expect(failedResult.isFailed, isTrue);
+      expect(failedResult.release, isNull);
     });
   });
 }

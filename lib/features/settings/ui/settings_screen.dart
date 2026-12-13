@@ -49,12 +49,14 @@ class _SectionContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E), // iOS-like grouped dark background
+      color: const Color(0xFF1C1C1E), // iOS-like grouped dark background
+      elevation: 0,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: children,
       ),
@@ -111,6 +113,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final autoLockSeconds = ref.watch(autoLockProvider);
     final biometricState = ref.watch(biometricProvider);
     final isAndroid = Platform.isAndroid;
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     return Scaffold(
       backgroundColor: Colors.black, // True dark background
@@ -136,8 +139,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 trailing: DropdownButtonHideUnderline(
                   child: DropdownButton<int>(
                     value: autoLockSeconds,
-                    icon: const Icon(Icons.expand_more, color: Colors.blueAccent),
-                    style: const TextStyle(color: Colors.blueAccent, fontSize: 16),
+                    icon: Icon(Icons.expand_more, color: primaryColor),
+                    style: TextStyle(color: primaryColor, fontSize: 16),
                     items: const [
                       DropdownMenuItem(value: 30, child: Text('30 seconds')),
                       DropdownMenuItem(value: 60, child: Text('1 minute')),
@@ -156,7 +159,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               if (biometricState.isSupported) ...[
                 const _CustomDivider(),
                 SwitchListTile(
-                  activeThumbColor: Colors.blueAccent,
+                  activeThumbColor: primaryColor,
                   secondary: Icon(Icons.fingerprint, color: Colors.grey[400]),
                   title: const Text('Biometric Unlock'),
                   value: biometricState.isEnabled,
@@ -250,7 +253,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const _CustomDivider(),
               SwitchListTile(
-                activeThumbColor: Colors.blueAccent,
+                activeThumbColor: primaryColor,
                 secondary: Icon(Icons.security, color: Colors.grey[400]),
                 title: const Text('Check Password Breaches'),
                 subtitle: const Text('Anonymously check against HIBP database', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.white54)),
@@ -261,7 +264,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const _CustomDivider(),
               SwitchListTile(
-                activeThumbColor: Colors.blueAccent,
+                activeThumbColor: primaryColor,
                 secondary: Icon(Icons.history_toggle_off, color: Colors.grey[400]),
                 title: const Text('Flag Old Passwords'),
                 subtitle: const Text('Warn about passwords older than 1 year', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.white54)),
@@ -391,7 +394,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       context: context,
                       applicationName: packageInfo.appName.isEmpty ? '1Pass' : packageInfo.appName,
                       applicationVersion: 'v${packageInfo.version.split('+')[0]}',
-                      applicationIcon: const Icon(Icons.security, size: 48, color: Colors.blueAccent),
+                      applicationIcon: Icon(Icons.security, size: 48, color: primaryColor),
                       children: [
                         const SizedBox(height: 16),
                         const Text('A secure, cross-platform password manager.'),
@@ -413,16 +416,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   );
 
                   final updateService = UpdateService();
-                  final release = await updateService.checkForUpdates();
+                  final result = await updateService.checkForUpdateStatus();
                   
                   if (context.mounted) {
                     Navigator.pop(context); // close loading
-                    if (release != null) {
-                      UpdateDialog.show(context, release);
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('You are on the latest version.')),
-                      );
+                    switch (result.status) {
+                      case UpdateCheckStatus.updateAvailable:
+                        UpdateDialog.show(context, result.release!);
+                        break;
+                      case UpdateCheckStatus.upToDate:
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('You are on the latest version.')),
+                        );
+                        break;
+                      case UpdateCheckStatus.failed:
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Unable to check for updates. Please check your connection and try again.',
+                            ),
+                          ),
+                        );
+                        break;
                     }
                   }
                 },

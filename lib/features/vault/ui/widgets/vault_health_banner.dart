@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../providers/password_health_provider.dart';
 import '../password_health_screen.dart';
 
@@ -30,9 +31,9 @@ class _VaultHealthBannerState extends ConsumerState<VaultHealthBanner> {
         final reusedCount = warningItems.where((i) => i.warnings.contains('reused')).length;
 
         final isUrgent = pwnedCount > 0;
-        final accentColor = isUrgent ? const Color(0xFFEF4444) : const Color(0xFFF59E0B);
+        final accentColor = isUrgent ? AppColors.danger : AppColors.warning;
 
-        String subtitle = '';
+        final String subtitle;
         if (pwnedCount > 0) {
           subtitle = '$pwnedCount compromised password${pwnedCount > 1 ? 's' : ''}';
         } else if (weakCount > 0 && reusedCount > 0) {
@@ -48,19 +49,19 @@ class _VaultHealthBannerState extends ConsumerState<VaultHealthBanner> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                accentColor.withValues(alpha: 0.15),
-                const Color(0xFF1C1C1E),
+                accentColor.withValues(alpha: 0.16),
+                AppColors.surface,
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: accentColor.withValues(alpha: 0.3), width: 1),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: accentColor.withValues(alpha: 0.34), width: 1),
           ),
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(18),
               onTap: () {
                 Navigator.push(
                   context,
@@ -72,13 +73,15 @@ class _VaultHealthBannerState extends ConsumerState<VaultHealthBanner> {
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
+                        color: accentColor.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: accentColor.withValues(alpha: 0.32)),
                       ),
                       child: Icon(
-                        isUrgent ? Icons.warning_amber_rounded : Icons.shield_outlined,
+                        isUrgent ? Icons.warning_amber_rounded : Icons.health_and_safety_outlined,
                         color: accentColor,
                         size: 20,
                       ),
@@ -90,41 +93,54 @@ class _VaultHealthBannerState extends ConsumerState<VaultHealthBanner> {
                         children: [
                           Text(
                             isUrgent ? 'Security Breach Alert' : 'Vault Health Recommendation',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             subtitle,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.7),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
                               fontSize: 12,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.2),
+                        color: accentColor.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: accentColor.withValues(alpha: 0.3)),
                       ),
-                      child: Text(
-                        'Review',
-                        style: TextStyle(
-                          color: accentColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Review',
+                            style: TextStyle(
+                              color: accentColor,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(Icons.chevron_right_rounded, size: 14, color: accentColor),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      icon: const Icon(Icons.close, size: 16, color: Colors.white38),
+                      icon: const Icon(Icons.close_rounded, size: 16, color: AppColors.textMuted),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
@@ -135,7 +151,7 @@ class _VaultHealthBannerState extends ConsumerState<VaultHealthBanner> {
               ),
             ),
           ),
-        ).animate().fadeIn(duration: 300.ms).slideY(begin: -0.1, end: 0);
+        ).animate().fadeIn(duration: 240.ms).slideY(begin: -0.08, end: 0);
       },
       orElse: () => const SizedBox.shrink(),
     );

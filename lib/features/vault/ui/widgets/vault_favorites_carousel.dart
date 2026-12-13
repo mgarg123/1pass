@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../models/vault_entry.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../models/entry_type.dart';
+import '../../models/vault_entry.dart';
 import '../../utils/totp_util.dart';
 import 'entry_avatar_widget.dart';
 
@@ -21,39 +22,48 @@ class VaultFavoritesCarousel extends StatelessWidget {
   Widget build(BuildContext context) {
     if (favorites.isEmpty) return const SizedBox.shrink();
 
-    final primaryColor = Theme.of(context).colorScheme.primary;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
           child: Row(
             children: [
-              const Icon(Icons.star_rounded, color: Color(0xFFFBBF24), size: 18),
-              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.favorite.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: const Icon(
+                  Icons.star_rounded,
+                  color: AppColors.favorite,
+                  size: 13,
+                ),
+              ),
+              const SizedBox(width: 8),
               const Text(
                 'FAVORITES',
                 style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.1,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFBBF24).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.favorite.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   '${favorites.length}',
                   style: const TextStyle(
-                    color: Color(0xFFFBBF24),
+                    color: AppColors.favorite,
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -61,7 +71,7 @@ class VaultFavoritesCarousel extends StatelessWidget {
           ),
         ),
         SizedBox(
-          height: 110,
+          height: 118,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -69,21 +79,33 @@ class VaultFavoritesCarousel extends StatelessWidget {
             itemCount: favorites.length,
             itemBuilder: (context, index) {
               final entry = favorites[index];
+              final typeColor = entry.type.color;
+
               return Container(
-                width: 140,
+                width: 156,
                 margin: const EdgeInsets.only(right: 10, bottom: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1C1C1E),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: primaryColor.withValues(alpha: 0.25), width: 1),
+                  gradient: LinearGradient(
+                    colors: [
+                      typeColor.withValues(alpha: 0.12),
+                      AppColors.surface,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.09),
+                    width: 1,
+                  ),
                 ),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () => onItemTap(entry),
                     child: Padding(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -91,7 +113,7 @@ class VaultFavoritesCarousel extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              EntryAvatarWidget(entry: entry, size: 34),
+                              EntryAvatarWidget(entry: entry, size: 36),
                               _buildQuickCopyButton(entry),
                             ],
                           ),
@@ -103,9 +125,10 @@ class VaultFavoritesCarousel extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.1,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -114,8 +137,8 @@ class VaultFavoritesCarousel extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                  fontSize: 11.5,
                                 ),
                               ),
                             ],
@@ -129,38 +152,42 @@ class VaultFavoritesCarousel extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
       ],
     );
   }
 
   Widget _buildQuickCopyButton(VaultEntry entry) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () {
-        HapticFeedback.lightImpact();
-        if (entry.type == EntryType.login && entry.password.isNotEmpty) {
-          onCopy(entry.password, 'Password');
-        } else if (entry.type == EntryType.authenticator && entry.totpSecret != null) {
-          final code = TotpUtil.generateCode(entry.totpSecret!);
-          onCopy(code, '2FA Code');
-        } else if (entry.type == EntryType.creditCard && entry.cardNumber != null) {
-          onCopy(entry.cardNumber!, 'Card Number');
-        } else if (entry.type == EntryType.wifi) {
-          onCopy(entry.wifiPassword ?? entry.password, 'Wi-Fi Password');
-        } else if (entry.type == EntryType.secureNote && entry.notes != null) {
-          onCopy(entry.notes!, 'Note');
-        } else {
-          onCopy(entry.username, 'Username');
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          shape: BoxShape.circle,
+    return Tooltip(
+      message: 'Quick Copy',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          if (entry.type == EntryType.login && entry.password.isNotEmpty) {
+            onCopy(entry.password, 'Password');
+          } else if (entry.type == EntryType.authenticator && entry.totpSecret != null) {
+            final code = TotpUtil.generateCode(entry.totpSecret!);
+            onCopy(code, '2FA Code');
+          } else if (entry.type == EntryType.creditCard && entry.cardNumber != null) {
+            onCopy(entry.cardNumber!, 'Card Number');
+          } else if (entry.type == EntryType.wifi) {
+            onCopy(entry.wifiPassword ?? entry.password, 'Wi-Fi Password');
+          } else if (entry.type == EntryType.secureNote && entry.notes != null) {
+            onCopy(entry.notes!, 'Note');
+          } else {
+            onCopy(entry.username, 'Username');
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const Icon(Icons.copy, size: 14, color: AppColors.textSecondary),
         ),
-        child: const Icon(Icons.copy, size: 14, color: Colors.white70),
       ),
     );
   }
@@ -179,7 +206,7 @@ class VaultFavoritesCarousel extends StatelessWidget {
       case EntryType.identity:
         return entry.identityEmail ?? 'Profile';
       case EntryType.login:
-      default:
+      case EntryType.passkey:
         return entry.username.isNotEmpty ? entry.username : 'Login';
     }
   }

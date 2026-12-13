@@ -225,8 +225,11 @@ class _RecoveryScreenState extends ConsumerState<RecoveryScreen> {
         ),
         const SizedBox(height: 32),
         TextField(
+          key: const ValueKey('recovery_key_field'),
           controller: _recoveryKeyController,
           textCapitalization: TextCapitalization.characters,
+          autocorrect: false,
+          enableSuggestions: false,
           style: const TextStyle(fontFamily: 'monospace', letterSpacing: 1.2),
           decoration: InputDecoration(
             labelText: 'Emergency Recovery Key',
@@ -326,8 +329,13 @@ class _RecoveryScreenState extends ConsumerState<RecoveryScreen> {
         ),
         const SizedBox(height: 32),
         TextField(
+          key: const ValueKey('new_master_password_field'),
           controller: _newPasswordController,
           obscureText: _obscureText,
+          textCapitalization: TextCapitalization.none,
+          keyboardType: TextInputType.visiblePassword,
+          autocorrect: false,
+          enableSuggestions: false,
           onChanged: _evaluateStrength,
           decoration: InputDecoration(
             labelText: 'New Master Password',
@@ -355,8 +363,13 @@ class _RecoveryScreenState extends ConsumerState<RecoveryScreen> {
           ),
         const SizedBox(height: 16),
         TextField(
+          key: const ValueKey('confirm_master_password_field'),
           controller: _confirmPasswordController,
           obscureText: _obscureText,
+          textCapitalization: TextCapitalization.none,
+          keyboardType: TextInputType.visiblePassword,
+          autocorrect: false,
+          enableSuggestions: false,
           decoration: const InputDecoration(
             labelText: 'Confirm New Master Password',
             prefixIcon: Icon(Icons.lock_reset_outlined),

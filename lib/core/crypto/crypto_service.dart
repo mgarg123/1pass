@@ -1,5 +1,7 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
 import '../constants/crypto_constants.dart';
 import 'crypto_models.dart';
 
@@ -27,31 +29,78 @@ class CryptoService {
     return bytes;
   }
 
-  /// Derives an EncryptionKey from a master password and salt using Argon2id
-  Future<EncryptionKey> deriveKey({
+  static void _zeroBytes(Uint8List bytes) {
+    for (int i = 0; i < bytes.length; i++) {
+      bytes[i] = 0;
+    }
+  }
+
+  static Future<Uint8List> _deriveKeyBytes({
     required String password,
-    required Salt salt,
+    required Uint8List saltBytes,
+    required int memoryKB,
+    required int iterations,
+    required int parallelism,
+    required int hashLengthBytes,
   }) async {
     final argon2 = Argon2id(
-      memory: CryptoConstants.argon2MemoryKB,
-      iterations: CryptoConstants.argon2Iterations,
-      parallelism: CryptoConstants.argon2Parallelism,
-      hashLength: CryptoConstants.keyLengthBytes,
+      memory: memoryKB,
+      iterations: iterations,
+      parallelism: parallelism,
+      hashLength: hashLengthBytes,
     );
 
     final secretKey = await argon2.deriveKeyFromPassword(
       password: password,
-      nonce: salt.bytes,
+      nonce: saltBytes,
     );
 
     final bytes = await secretKey.extractBytes();
-    
-    // In cryptography package, the SecretKey instance holds the bytes in memory.
-    // If the package exposes a way to destroy it, we would call it. 
-    // Dart doesn't have explicit manual memory management, so we do our best 
-    // with our EncryptionKey wrapper which allows clearing its own copy.
+    return Uint8List.fromList(bytes);
+  }
 
-    return EncryptionKey(Uint8List.fromList(bytes));
+  /// Derives an EncryptionKey from a master password and salt using Argon2id
+  /// on a background isolate (falling back to in-isolate execution on web).
+  Future<EncryptionKey> deriveKey({
+    required String password,
+    required Salt salt,
+    Argon2Params? params,
+  }) async {
+    final memoryKB = params?.memoryKB ?? CryptoConstants.argon2MemoryKB;
+    final iterations = params?.iterations ?? CryptoConstants.argon2Iterations;
+    final parallelism = params?.parallelism ?? CryptoConstants.argon2Parallelism;
+    final hashLengthBytes = params?.hashLengthBytes ?? CryptoConstants.keyLengthBytes;
+    final saltBytes = Uint8List.fromList(salt.bytes);
+
+    final Uint8List derivedBytes = kIsWeb
+        ? await _deriveKeyBytes(
+            password: password,
+            saltBytes: saltBytes,
+            memoryKB: memoryKB,
+            iterations: iterations,
+            parallelism: parallelism,
+            hashLengthBytes: hashLengthBytes,
+          )
+        : await Isolate.run(
+            () => _deriveKeyBytes(
+              password: password,
+              saltBytes: saltBytes,
+              memoryKB: memoryKB,
+              iterations: iterations,
+              parallelism: parallelism,
+              hashLengthBytes: hashLengthBytes,
+            ),
+          );
+
+    final keyCopy = Uint8List.fromList(derivedBytes);
+    try {
+      return EncryptionKey(keyCopy);
+    } catch (_) {
+      _zeroBytes(keyCopy);
+      rethrow;
+    } finally {
+      _zeroBytes(derivedBytes);
+    }
   }
 
   /// Encrypts plaintext using AES-256-GCM.

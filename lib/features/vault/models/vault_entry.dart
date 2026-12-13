@@ -355,6 +355,90 @@ class VaultEntry extends Equatable {
     });
   }
 
+  /// Hydrates a [VaultEntry] from a decrypted payload JSON map plus envelope metadata.
+  factory VaultEntry.fromDecryptedJson(
+    Map<String, dynamic> decryptedJson, {
+    required String id,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    bool isDeleted = false,
+    String? fallbackTitle,
+    List<String> fallbackTags = const [],
+    bool fallbackIsFavorite = false,
+  }) {
+    final typeStr = decryptedJson['type'] as String?;
+    final entryType = typeStr != null
+        ? EntryType.values.firstWhere(
+            (e) => e.name == typeStr,
+            orElse: () => EntryType.login,
+          )
+        : EntryType.login;
+
+    return VaultEntry(
+      id: id,
+      type: entryType,
+      title: (decryptedJson['title'] as String?) ?? fallbackTitle ?? '',
+      username: decryptedJson['username'] as String? ?? '',
+      password: decryptedJson['password'] as String? ?? '',
+      url: decryptedJson['url'] as String?,
+      notes: decryptedJson['notes'] as String?,
+      totpSecret: decryptedJson['totpSecret'] as String?,
+      cardNumber: decryptedJson['cardNumber'] as String?,
+      cardholderName: decryptedJson['cardholderName'] as String?,
+      expiryDate: decryptedJson['expiryDate'] as String?,
+      cvv: decryptedJson['cvv'] as String?,
+      pin: decryptedJson['pin'] as String?,
+      bankName: decryptedJson['bankName'] as String?,
+      passkeyRelyingPartyId: decryptedJson['passkeyRelyingPartyId'] as String?,
+      passkeyUserHandle: decryptedJson['passkeyUserHandle'] as String?,
+      passkeyPublicKey: decryptedJson['passkeyPublicKey'] as String?,
+      passkeyPrivateKey: decryptedJson['passkeyPrivateKey'] as String?,
+      wifiSsid: decryptedJson['wifiSsid'] as String?,
+      wifiPassword: decryptedJson['wifiPassword'] as String?,
+      wifiSecurityType: decryptedJson['wifiSecurityType'] as String?,
+      wifiIsHidden: decryptedJson['wifiIsHidden'] as bool?,
+      identityTitle: decryptedJson['identityTitle'] as String?,
+      identityFirstName: decryptedJson['identityFirstName'] as String?,
+      identityMiddleName: decryptedJson['identityMiddleName'] as String?,
+      identityLastName: decryptedJson['identityLastName'] as String?,
+      identityGender: decryptedJson['identityGender'] as String?,
+      identityBirthDate: decryptedJson['identityBirthDate'] as String?,
+      identityEmail: decryptedJson['identityEmail'] as String?,
+      identityPhone: decryptedJson['identityPhone'] as String?,
+      identityAddress1: decryptedJson['identityAddress1'] as String?,
+      identityAddress2: decryptedJson['identityAddress2'] as String?,
+      identityCity: decryptedJson['identityCity'] as String?,
+      identityState: decryptedJson['identityState'] as String?,
+      identityPostalCode: decryptedJson['identityPostalCode'] as String?,
+      identityCountry: decryptedJson['identityCountry'] as String?,
+      identityPassportNumber: decryptedJson['identityPassportNumber'] as String?,
+      identityNationalId: decryptedJson['identityNationalId'] as String?,
+      identityLicenseNumber: decryptedJson['identityLicenseNumber'] as String?,
+      identityCompany: decryptedJson['identityCompany'] as String?,
+      identityOccupation: decryptedJson['identityOccupation'] as String?,
+      tags: decryptedJson['tags'] != null
+          ? List<String>.from(decryptedJson['tags'] as List)
+          : List<String>.from(fallbackTags),
+      ignoredWarnings: decryptedJson['ignoredWarnings'] != null
+          ? List<String>.from(decryptedJson['ignoredWarnings'] as List)
+          : const [],
+      passwordHistory: decryptedJson['passwordHistory'] != null
+          ? (decryptedJson['passwordHistory'] as List)
+              .map((e) => PasswordHistoryItem.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList()
+          : const [],
+      customFields: decryptedJson['customFields'] != null
+          ? (decryptedJson['customFields'] as List)
+              .map((e) => CustomField.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList()
+          : const [],
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      isDeleted: isDeleted,
+      isFavorite: (decryptedJson['isFavorite'] as bool?) ?? fallbackIsFavorite,
+    );
+  }
+
   @override
   List<Object?> get props => [
         id,

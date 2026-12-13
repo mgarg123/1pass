@@ -17,9 +17,21 @@ enum SyncState {
 class SyncNotifier extends Notifier<SyncState> {
   StreamSubscription? _connectivitySubscription;
   bool _isOnline = true;
+  bool _isDisposed = false;
+  SyncResult? _lastSyncResult;
+
+  SyncResult? get lastSyncResult => _lastSyncResult;
+  int get lastDecryptionFailureCount => _lastSyncResult?.decryptionFailureCount ?? 0;
 
   @override
   SyncState build() {
+    _isDisposed = false;
+    ref.onDispose(() {
+      _isDisposed = true;
+      _connectivitySubscription?.cancel();
+      _connectivitySubscription = null;
+    });
+
     // If local-only mode, sync is permanently disabled
     final config = ref.read(storageModeProvider);
     if (config == null || config.isLocal) {
@@ -31,14 +43,20 @@ class SyncNotifier extends Notifier<SyncState> {
   }
 
   Future<void> _initConnectivity() async {
+    await _connectivitySubscription?.cancel();
+    _connectivitySubscription = null;
+
     final connectivity = Connectivity();
     final results = await connectivity.checkConnectivity();
+    if (_isDisposed) return;
+
     _isOnline = !results.contains(ConnectivityResult.none);
     if (!_isOnline) {
       state = SyncState.offline;
     }
 
     _connectivitySubscription = connectivity.onConnectivityChanged.listen((results) {
+      if (_isDisposed) return;
       final wasOnline = _isOnline;
       _isOnline = !results.contains(ConnectivityResult.none);
       
@@ -75,7 +93,7 @@ class SyncNotifier extends Notifier<SyncState> {
 
       final repo = ref.read(vaultRepositoryProvider);
       if (repo is SyncingVaultRepository) {
-        await repo.sync(key);
+        _lastSyncResult = await repo.sync(key);
         // Inform the vault provider to reload entries from Hive
         ref.invalidate(vaultProvider);
       }

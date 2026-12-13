@@ -105,7 +105,7 @@ class AuthActivity : FragmentActivity() {
                 for (i in 0 until entriesArray.length()) {
                     val entry = entriesArray.getJSONObject(i)
                     val encryptedData = entry.optString("encryptedData", "")
-                    val title = entry.optString("title", "")
+                    val fallbackTitle = entry.optString("title", "")
                     
                     if (encryptedData.isNotEmpty()) {
                         try {
@@ -114,12 +114,13 @@ class AuthActivity : FragmentActivity() {
                             val json = JSONObject(jsonStr)
                             
                             val url = json.optString("url", "")
+                            val title = json.optString("title", "").ifEmpty { fallbackTitle }
                             
                             if (fuzzyMatch(target, url) || fuzzyMatch(target, title)) {
                                 val matchMap = mutableMapOf<String, String>()
                                 matchMap["username"] = json.optString("username", "")
                                 matchMap["password"] = json.optString("password", "")
-                                matchMap["title"] = title
+                                matchMap["title"] = title.ifEmpty { url }
                                 matches.add(matchMap)
                             }
                         } catch (e: Exception) {

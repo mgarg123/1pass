@@ -805,8 +805,6 @@ class AuthNotifier extends Notifier<AuthState> {
         final updatedEntry = entry.copyWith(updatedAt: DateTime.parse(rpcEntry['updatedAt']));
         final data = {
           'id': updatedEntry.id,
-          'title': updatedEntry.title,
-          'tags': updatedEntry.tags,
           'createdAt': updatedEntry.createdAt.toIso8601String(),
           'updatedAt': updatedEntry.updatedAt.toIso8601String(),
           'isDeleted': updatedEntry.isDeleted,

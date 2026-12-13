@@ -25,12 +25,35 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
     }
 
     final entries = allEntries.where((e) => !e.isDeleted).toList();
-    entries.sort((a, b) {
-      if (a.isFavorite && !b.isFavorite) return -1;
-      if (!a.isFavorite && b.isFavorite) return 1;
-      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
-    });
+    entries.sort(_compareEntries);
     return entries;
+  }
+
+  static int _compareEntries(VaultEntry a, VaultEntry b) {
+    if (a.isFavorite && !b.isFavorite) return -1;
+    if (!a.isFavorite && b.isFavorite) return 1;
+    return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+  }
+
+  void _upsertInMemory(VaultEntry entry) {
+    final currentState = state;
+    if (currentState is AsyncData<List<VaultEntry>>) {
+      final updated = currentState.value.where((e) => e.id != entry.id).toList();
+      if (!entry.isDeleted) {
+        updated.add(entry);
+        updated.sort(_compareEntries);
+      }
+      state = AsyncValue.data(updated);
+    }
+  }
+
+  void _removeFromMemory(String id) {
+    final currentState = state;
+    if (currentState is AsyncData<List<VaultEntry>>) {
+      state = AsyncValue.data(
+        currentState.value.where((e) => e.id != id).toList(),
+      );
+    }
   }
 
   Future<void> _loadEntries() async {
@@ -51,8 +74,12 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
       final repo = ref.read(vaultRepositoryProvider);
       await repo.saveEntry(entry, key);
       
-      // Reload list
-      await _loadEntries();
+      // Update in-memory state incrementally without re-decrypting the entire vault
+      if (state is AsyncData<List<VaultEntry>>) {
+        _upsertInMemory(entry);
+      } else {
+        await _loadEntries();
+      }
       ref.invalidate(trashProvider);
       
       // Trigger sync
@@ -67,7 +94,11 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
     try {
       final repo = ref.read(vaultRepositoryProvider);
       await repo.deleteEntry(id);
-      await _loadEntries();
+      if (state is AsyncData<List<VaultEntry>>) {
+        _removeFromMemory(id);
+      } else {
+        await _loadEntries();
+      }
       ref.invalidate(trashProvider);
       
       // Trigger sync
@@ -94,7 +125,11 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
       final updated = entry.copyWith(isDeleted: false, updatedAt: DateTime.now().toUtc());
       await repo.saveEntry(updated, key);
       
-      await _loadEntries();
+      if (state is AsyncData<List<VaultEntry>>) {
+        _upsertInMemory(updated);
+      } else {
+        await _loadEntries();
+      }
       ref.invalidate(trashProvider);
       ref.read(syncProvider.notifier).triggerSync();
     } catch (e) {
@@ -107,7 +142,11 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
       final repo = ref.read(vaultRepositoryProvider);
       await repo.hardDeleteEntry(id);
       
-      await _loadEntries();
+      if (state is AsyncData<List<VaultEntry>>) {
+        _removeFromMemory(id);
+      } else {
+        await _loadEntries();
+      }
       ref.invalidate(trashProvider);
       ref.read(syncProvider.notifier).triggerSync();
     } catch (e) {
@@ -128,7 +167,9 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
         await repo.hardDeleteEntry(e.id);
       }
       
-      await _loadEntries();
+      if (state is! AsyncData<List<VaultEntry>>) {
+        await _loadEntries();
+      }
       ref.invalidate(trashProvider);
       ref.read(syncProvider.notifier).triggerSync();
     } catch (e) {
@@ -137,7 +178,10 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
   }
 }
 
-final vaultProvider = AsyncNotifierProvider<VaultNotifier, List<VaultEntry>>(VaultNotifier.new);
+final vaultProvider = AsyncNotifierProvider<VaultNotifier, List<VaultEntry>>(
+  VaultNotifier.new,
+  retry: (_, _) => null,
+);
 
 final trashProvider = FutureProvider<List<VaultEntry>>((ref) async {
   final authState = ref.watch(authProvider);

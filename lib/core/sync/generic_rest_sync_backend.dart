@@ -107,6 +107,23 @@ class GenericRestSyncBackend implements SyncBackend {
     }
   }
 
+  @override
+  Future<void> deleteEntries(List<String> ids) async {
+    if (ids.isEmpty) return;
+    try {
+      await _dio.delete('/vault/entries', data: {
+        'ids': ids,
+      });
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404 || e.response?.statusCode == 405) {
+        throw UnsupportedError(
+          'This BYOD backend does not support DELETE /vault/entries.',
+        );
+      }
+      throw _wrapError('Failed to delete entries', e);
+    }
+  }
+
   // ── Master Password Rotation ────────────────────────────────
 
   @override

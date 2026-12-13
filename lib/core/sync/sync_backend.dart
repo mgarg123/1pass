@@ -43,6 +43,12 @@ abstract class SyncBackend {
   /// Each entry map must contain the same fields as [pullEntries] output.
   Future<void> pushEntries(List<Map<String, dynamic>> entries);
 
+  /// Permanently delete entries by ID on the remote backend.
+  ///
+  /// Backends that do not support remote hard deletion should throw
+  /// [UnsupportedError] so the client can fall back to pushing tombstones.
+  Future<void> deleteEntries(List<String> ids);
+
   // ── Master Password Rotation (Optional) ─────────────────────
 
   /// Whether this backend supports atomic master password rotation

@@ -32,11 +32,14 @@ class _SectionContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E),
+    return Card(
+      margin: EdgeInsets.zero,
+      color: const Color(0xFF1C1C1E),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: children,
       ),
@@ -77,6 +80,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
   bool _lowercase = true;
   bool _numbers = true;
   bool _symbols = true;
+  bool _excludeAmbiguous = false;
   
   // Words Mode State
   double _wordCount = 5;
@@ -101,6 +105,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
           lowercase: _lowercase,
           numbers: _numbers,
           symbols: _symbols,
+          excludeAmbiguous: _excludeAmbiguous,
         );
       } else {
         _generatedPassword = GeneratorService.generatePassphrase(
@@ -153,7 +158,7 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                 });
               },
             ),
-          ),
+          ).animate().fadeIn(duration: 400.ms).slideX(begin: 0.1, end: 0, curve: Curves.easeOut),
           const SizedBox(height: 24),
           Container(
             padding: const EdgeInsets.all(24),
@@ -167,13 +172,13 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
               style: const TextStyle(fontSize: 24, letterSpacing: 2, fontFamily: 'monospace'),
               textAlign: TextAlign.center,
             ),
-          ),
+          ).animate(delay: 100.ms).fadeIn(duration: 400.ms).slideX(begin: 0.1, end: 0, curve: Curves.easeOut),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: _generate,
             icon: const Icon(Icons.refresh),
             label: const Text('Regenerate'),
-          ),
+          ).animate(delay: 200.ms).fadeIn(duration: 400.ms).slideX(begin: 0.1, end: 0, curve: Curves.easeOut),
           const SizedBox(height: 32),
           Expanded(
             child: SingleChildScrollView(
@@ -183,14 +188,14 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
                     ? _buildCharactersControls()
                     : _buildWordsControls(),
               ),
-            ),
+            ).animate(delay: 300.ms).fadeIn(duration: 400.ms).slideX(begin: 0.1, end: 0, curve: Curves.easeOut),
           ),
           const SizedBox(height: 16),
           ElevatedButton(
             onPressed: _copyAndClose,
             child: Text(widget.isStandalone ? 'Copy Password' : 'Use Password'),
-          ),
-        ].animate(interval: 50.ms).fadeIn(duration: 400.ms).slideX(begin: 0.1, end: 0, curve: Curves.easeOut),
+          ).animate(delay: 400.ms).fadeIn(duration: 400.ms).slideX(begin: 0.1, end: 0, curve: Curves.easeOut),
+        ],
       ),
     );
 
@@ -202,23 +207,27 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
     } else {
       return Scaffold(
         backgroundColor: Colors.transparent,
-        body: Column(
-          children: [
-            const SizedBox(height: 12),
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
+        body: SafeArea(
+          top: true,
+          bottom: false,
+          child: Column(
+            children: [
+              const SizedBox(height: 12),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            const Text('Password Generator', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Expanded(child: bodyContent),
-          ],
+              const SizedBox(height: 12),
+              const Text('Password Generator', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Expanded(child: bodyContent),
+            ],
+          ),
         ),
       );
     }
@@ -295,6 +304,17 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
               value: _symbols,
               onChanged: (val) {
                 setState(() => _symbols = val);
+                _generate();
+              },
+            ),
+            const _CustomDivider(),
+            SwitchListTile(
+              title: const Text('Exclude Ambiguous (0, O, 1, l, I)'),
+              subtitle: const Text('Avoid similar-looking characters', style: TextStyle(color: Colors.white54, fontSize: 12)),
+              activeColor: Colors.blueAccent,
+              value: _excludeAmbiguous,
+              onChanged: (val) {
+                setState(() => _excludeAmbiguous = val);
                 _generate();
               },
             ),

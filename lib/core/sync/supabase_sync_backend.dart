@@ -100,6 +100,21 @@ class SupabaseSyncBackend implements SyncBackend {
     }
   }
 
+  @override
+  Future<void> deleteEntries(List<String> ids) async {
+    final userId = _userId;
+    if (userId == null) throw Exception('Not signed in to Supabase.');
+    if (ids.isEmpty) return;
+
+    for (final id in ids) {
+      await _client
+          .from('vault_entries')
+          .delete()
+          .eq('user_id', userId)
+          .eq('id', id);
+    }
+  }
+
   // ── Master Password Rotation ────────────────────────────────
 
   @override
